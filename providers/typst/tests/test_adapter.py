@@ -417,7 +417,7 @@ class WordSearchTests(unittest.TestCase):
                 for word in words:
                     right = [(way, cells) for way, cells in self.solve(square, word) if way in ways]
                     # LEVEL reads the same backwards, over the same letters.
-                    self.assertEqual({frozenset(cells) for _, cells in right}, {frozenset(places[word])}, (level, seed, word))
+                    self.assertEqual({frozenset(cells) for _, cells in right}, {frozenset(cells) for cells in places[word]}, (level, seed, word))
                     used.update(way for way, _ in right)
             self.assertEqual(used, ways)
 
@@ -429,9 +429,23 @@ class WordSearchTests(unittest.TestCase):
             square, places = w._made("Garden", words, 0, w.WAYS["hard"], random.Random(seed))
             for word in (words[0], words[2]):       # WOLF stands backwards in SUNFLOWER
                 self.assertEqual(len(self.solve(square, word)), 1)
-                self.assertLess(set(places[word]), set(places[words[1]]))
+                self.assertLess(set(places[word][0]), set(places[words[1]][0]))
         square, places = w._made("Garden", words, 0, w.WAYS["easy"], random.Random(1))
-        self.assertFalse(set(places[words[2]]) <= set(places[words[1]]))
+        self.assertFalse(set(places[words[2]][0]) <= set(places[words[1]][0]))
+
+    def test_the_answers_show_every_place_inside_a_longer_word(self):
+        import random
+        import word_search as w
+        words = [tuple("BANANA"), tuple("AN"), tuple("CHERRY")]
+        square, places = w._made("Fruit", words, 0, w.WAYS["easy"], random.Random(1))
+        self.assertEqual(len(places[words[1]]), 2)
+        self.assertTrue(all(set(cells) < set(places[words[0]][0]) for cells in places[words[1]]))
+
+    def test_words_of_very_few_letters(self):
+        for text in ("11\n111", "اا\nااا", "ΑΑ\nΑΒ", "ТТ\nТО", "אא", "ÉTÉ"):
+            with self.subTest(text=text):
+                self.assertEqual(self.make(text)["props"]["puzzles"], 1)
+        self.assertIn("too few different letters", self.make("ああ"))
 
     def test_words_as_people_write_them(self):
         import word_search as w

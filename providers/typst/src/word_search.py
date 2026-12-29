@@ -18,6 +18,10 @@ MOST_PUZZLES = 200
 ACROSS, DOWN, FALLING, RISING = (0, 1), (1, 0), (1, 1), (-1, 1)
 WAYS = {"easy": [ACROSS, DOWN], "medium": [ACROSS, DOWN, FALLING, RISING]}
 WAYS["hard"] = WAYS["medium"] + [(-row, -column) for row, column in WAYS["medium"]]
+# Letters to fill the square when the words themselves have only a few different ones.
+ALPHABETS = ("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "0123456789", "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ", "АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЫЬЮЯ",
+             "אבגדהוזחטיכלמנסעפצקרשת", "ابتثجحخدذرزسشصضطظعغفقلمنهو")
+FEW = 12
 # One family that holds every Arabic, Persian, Urdu and Hebrew letter. If the letters of a word come from two fonts,
 # they do not join in the list of words.
 FONTS = ("Libertinus Serif", "Noto Naskh Arabic", "Geeza Pro", "Segoe UI", "Arial", "Tahoma", "DejaVu Sans")
@@ -127,9 +131,8 @@ def _hide(words, size, ways, chance):
     if any(len(places) != 1 for word, places in before.items() if word not in held):
         return None
     # The empty places take letters of the words themselves, so any alphabet works and none of them stands out.
-    pool = sorted({letter for word in words for letter in word})
-    if len(pool) < 12 and all("A" <= letter <= "Z" for letter in pool):
-        pool = list("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+    own = {letter for word in words for letter in word}
+    pool = sorted(own.union(*(alphabet for alphabet in ALPHABETS if own.intersection(alphabet))) if len(own) < FEW else own)
 
     def any_letter():
         return pool[int(chance.random() * len(pool))]
@@ -140,7 +143,7 @@ def _hide(words, size, ways, chance):
     for _ in range(60):
         extra = [cells for word in words for cells in _found(square, word, ways) if empty.intersection(cells)]
         if not extra:
-            return square, {word: places[0] for word, places in before.items()}
+            return square, before
         for cells in extra:                 # a word came about by chance: change one of its letters
             r, c = next(cell for cell in cells if cell in empty)
             square[r][c] = any_letter()
@@ -152,11 +155,14 @@ def _made(name, words, size, ways, chance):
     if size and size < longest:
         raise ValueError(f"{name!r} has a word of {longest} letters, which does not fit a size of {size}")
     first = size or min(LARGEST, max(8, longest + (longest < LARGEST), math.ceil(math.sqrt(letters * 1.8))))
-    for side in [first] if size else range(first, LARGEST + 1):
-        for _ in range(30 if size else 8):
+    few = len({letter for word in words for letter in word}) < 4     # then a larger square seldom helps
+    for side in [first] if size or few else range(first, LARGEST + 1):
+        for _ in range(3 if few else 30 if size else 8):
             made = _hide(words, side, ways, chance)
             if made:
                 return made
+    if few and first >= 8:
+        raise ValueError(f"the words of {name!r} have too few different letters to hide them. Add other words")
     raise ValueError(f"the words of {name!r} do not fit. " + ("Choose a larger size or take words out" if size else "Take words out"))
 
 
@@ -224,7 +230,7 @@ def write(text, s, out_dir, undated, language):
                 parts.append(words_at(margin, margin, wide, head * 1.4, 22 * page_w / 210, " ".join(str(s.get("answers_title", "Answers")).split()), "bold"))
             x, y = margin + number % 2 * (side + margin), margin + head * 2 + number % 4 // 2 * (side + head * 1.6)
             parts.append(words_at(x, y, side, head * 0.8, 12 * page_w / 210, name, "bold"))
-            drawn(square, x, y + head, side, places.values())
+            drawn(square, x, y + head, side, [cells for found in places.values() for cells in found])
     with tempfile.TemporaryDirectory(dir=out_dir) as folder:
         source = os.path.join(folder, "puzzles.typ")
         with open(source, "w", encoding="utf-8", newline="\n") as f:

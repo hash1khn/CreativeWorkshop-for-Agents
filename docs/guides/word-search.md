@@ -31,7 +31,8 @@ On Windows, use `bin\cw.cmd` instead of `bin/cw`.
 Good to know:
 
 - Each word can be found once. A word inside a longer one, such as SUN in
-  SUNFLOWER, is not hidden a second time.
+  SUNFLOWER, is not hidden a second time. If the longer words hold it more than
+  once, such as AN in BANANA, the answers show every place.
 - Spaces, hyphens and apostrophes are left out of the square, and small letters
   become capitals. For Turkish, write the capitals yourself, because i and ı
   have different ones.
