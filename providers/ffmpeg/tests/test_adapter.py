@@ -5451,6 +5451,18 @@ class AudiobookTests(unittest.TestCase):
             with self.subTest(why=why), self.assertRaisesRegex(adapter.Stop, why):
                 self.make(recordings, **more)
 
+    def test_a_damaged_chapter_is_not_cut_short_in_silence(self):
+        one, damaged = self.sound("a.wav", 300, 1), self.sound("b.flac", 500, 5)
+        with open(damaged, "r+b") as f:
+            f.truncate(os.path.getsize(damaged) * 6 // 10)
+        with self.assertRaisesRegex(adapter.Stop, r"recording 2 is damaged: only 2\.\d of its 5\.0 seconds"):
+            self.make([one, damaged])
+        for name in ("c.mp3", "c.m4a", "c.ogg", "c.opus", "c.aac", "c.aiff", "c.wma"):       # whole files of every kind pass
+            with self.subTest(name=name):
+                self.assertAlmostEqual(self.make([self.sound(name, 500, 5, rate=48000)])["props"]["duration"], 5, delta=0.12)
+        guess = "Duration: 00:01:40.00, start\n[mp3] Estimating duration from bitrate, this may be inaccurate"
+        self.assertIsNone(audiobook.missing(guess, 44100, 44100))
+
     def test_numbers_of_the_plan(self):
         self.assertEqual(audiobook.spans([100, 50, 70], 10), [(0, 110), (110, 170), (170, 240)])
         self.assertEqual([audiobook.common_rate(rates) for rates in ([8000], [22050, 44100], [44100, 96000], [37000])], [8000, 44100, 48000, 44100])

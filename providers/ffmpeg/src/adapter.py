@@ -3752,16 +3752,21 @@ def audio_generate_audiobook(inp, s, out_dir, titles=None, cover=None):
 
     def measure(recording):
         # Players jump to the chapter times, so count the samples: the length in an MP3 header can be a guess.
-        return books.read_measurement(_run([
-            "-i", recording, "-map", "0:a:0", "-af", f"{sound},ebur128=peak=true:framelog=quiet,"
-            "astats=measure_perchannel=none:measure_overall=Number_of_samples", "-f", "null", "-"]))
+        log = _run(["-i", recording, "-map", "0:a:0", "-af", f"{sound},ebur128=peak=true:framelog=quiet,"
+                    "astats=measure_perchannel=none:measure_overall=Number_of_samples", "-f", "null", "-"])
+        found = books.read_measurement(log)
+        return found, books.missing(log, found[0], rate)
 
     with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
-        measured = list(pool.map(measure, recordings))
-    for number, (samples, _, _) in enumerate(measured, 1):
+        read = list(pool.map(measure, recordings))
+    measured = [found for found, _ in read]
+    for number, ((samples, _, _), lost) in enumerate(read, 1):
         if not samples:
             raise Stop("audio.no-sound", f"recording {number} is empty: {os.path.basename(recordings[number - 1])}",
                        "record this chapter again or leave it out")
+        if lost:
+            raise Stop("audio.damaged", f"recording {number} is damaged: only {lost[0]:.1f} of its {lost[1]:.1f} seconds can be read",
+                       "export or copy it again; to use the part that is left, convert it with audio.format.convert first")
     target, even = float(s.get("loudness", -19.0)), bool(s.get("even_out", True))
     gains = [books.gain(loudness, target) if even else 0.0 for _, loudness, _ in measured]
     chapters = books.spans([samples for samples, _, _ in measured], round(float(s.get("pause", 1.5)) * rate))

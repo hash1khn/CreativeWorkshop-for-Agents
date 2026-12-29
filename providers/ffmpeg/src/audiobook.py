@@ -34,6 +34,18 @@ def read_measurement(log):
     return int(samples[-1]), level if level > SILENT_LUFS else None, float(peak[-1]) if peak else None
 
 
+def missing(log, samples, rate):
+    """(readable, stated) seconds when a recording ends before the length that its file states, or nothing.
+
+    FFmpeg leaves out what it cannot read and carries on, so a damaged chapter would lose its end without a word.
+    """
+    stated = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", log)
+    if not stated or "Estimating duration from bitrate" in log:       # then the length is only a guess
+        return None
+    seconds = int(stated[1]) * 3600 + int(stated[2]) * 60 + float(stated[3])
+    return (samples / rate, seconds) if samples / rate < seconds - 0.15 else None
+
+
 def gain(loudness, target):
     """One change for the whole chapter, so that loud and quiet words keep their distance."""
     return 0.0 if loudness is None else round(min(MOST_GAIN_DB, target - loudness), 2)

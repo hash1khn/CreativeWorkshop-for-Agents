@@ -28,6 +28,8 @@ Good to know:
   claims, so they stay right in a long book.
 - Apple Books takes files that end in `.m4b`. End the name after `-o` with
   `.m4b`, or rename the file. What is inside is the same.
+- A damaged recording that ends too early is refused, so that no chapter loses
+  its end unnoticed. A WAV file that was cut off cannot always be recognized.
 - A book has up to 200 chapters. Recordings with more than two channels become
   stereo.
 - To clean noisy recordings first, use `audio.restore.denoise`.
