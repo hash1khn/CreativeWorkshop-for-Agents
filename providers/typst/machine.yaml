@@ -24,6 +24,7 @@ bindings:
   - document.generate.from-template@1
   - document.generate.photo-calendar@1
   - document.generate.flipbook@1
+  - document.generate.flash-cards@1
 
 version: 0.2.0
 status: experimental
