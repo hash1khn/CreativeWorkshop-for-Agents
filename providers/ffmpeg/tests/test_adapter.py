@@ -6330,6 +6330,37 @@ class AudiobookTests(unittest.TestCase):
         guess = "Duration: 00:01:40.00, start\n[mp3] Estimating duration from bitrate, this may be inaccurate"
         self.assertIsNone(audiobook.missing(guess, 44100, 44100))
 
+    def film(self, name, *before_sound, sound=2, picture=4, more=()):
+        path = os.path.join(self.dir, name)
+        subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=s=160x120:r=25:d={picture}", *before_sound,
+                        "-f", "lavfi", "-i", f"sine=f=500:r=48000:d={sound}", "-map", "0", "-map", "1", *more, path], check=True)
+        return path
+
+    def test_the_picture_of_a_video_may_be_longer_than_its_sound(self):
+        for name in ("a.mp4", "a.mov", "a.mkv", "a.webm", "a.avi", "a.flv", "a.wmv", "a.ts"):
+            with self.subTest(name=name):
+                self.assertAlmostEqual(self.make([self.film(name)])["props"]["duration"], 2, delta=0.12)
+        for name in ("late.mp4", "late.mkv"):       # the sound begins after the picture
+            with self.subTest(name=name):
+                self.assertAlmostEqual(self.make([self.film(name, "-itsoffset", "1.5", picture=5)])["props"]["duration"], 2, delta=0.12)
+        slides = os.path.join(self.dir, "slides.flv")       # one picture a second
+        subprocess.run([FFMPEG, "-v", "error", "-i", self.film("slides.avi", picture=20), "-r", "1", slides], check=True)
+        self.assertAlmostEqual(self.make([slides])["props"]["duration"], 2, delta=0.15)
+        live = self.film("live.mp4", more=("-movflags", "frag_keyframe+empty_moov"))       # states no length for its tracks
+        self.assertAlmostEqual(self.make([live])["props"]["duration"], 2, delta=0.12)
+        cut = os.path.join(self.dir, "cut.mp4")     # shortened without a new export, so the old sound is still inside
+        subprocess.run([FFMPEG, "-v", "error", "-ss", "1", "-i", self.film("whole.mp4", sound=5, picture=8, more=("-g", "25")),
+                        "-c", "copy", cut], check=True)
+        self.assertAlmostEqual(self.make([cut])["props"]["duration"], 4, delta=0.15)
+
+    def test_a_damaged_video_is_still_refused(self):
+        for name, more in (("a.mp4", ("-movflags", "+faststart")), ("a.mkv", ()), ("a.flv", ())):
+            damaged = self.film(name, sound=4, picture=6, more=more)
+            with open(damaged, "r+b") as f:
+                f.truncate(os.path.getsize(damaged) * 4 // 10)
+            with self.subTest(name=name), self.assertRaisesRegex(adapter.Stop, "recording 1 is damaged"):
+                self.make([damaged])
+
     def test_numbers_of_the_plan(self):
         self.assertEqual(audiobook.spans([100, 50, 70], 10), [(0, 110), (110, 170), (170, 240)])
         self.assertEqual([audiobook.common_rate(rates) for rates in ([8000], [22050, 44100], [44100, 96000], [37000])], [8000, 44100, 48000, 44100])

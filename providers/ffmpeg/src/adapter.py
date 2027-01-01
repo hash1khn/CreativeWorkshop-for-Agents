@@ -4713,15 +4713,23 @@ def audio_generate_audiobook(inp, s, out_dir, titles=None, cover=None):
     channels = 1 if all(info["channels"] == 1 for info in infos) else 2
     sound = f"aresample={rate},aformat=sample_fmts=fltp:channel_layouts={'mono' if channels == 1 else 'stereo'}"
 
-    def measure(recording):
+    def measure(recording, info):
         # Players jump to the chapter times, so count the samples: the length in an MP3 header can be a guess.
         log = _run(["-i", recording, "-map", "0:a:0", "-af", f"{sound},ebur128=peak=true:framelog=quiet,"
                     "astats=measure_perchannel=none:measure_overall=Number_of_samples", "-f", "null", "-"])
         found = books.read_measurement(log)
-        return found, books.missing(log, found[0], rate)
+        lost = books.missing(log, found[0], rate)
+        if lost and books.several_tracks(log):      # a video may go on after its sound
+            own = books.sound_seconds(recording, log)
+            if own is not None:
+                lost = books.missing(log, found[0], rate, own)
+            # AVI and the like: nothing is cut off when the end is there. The last pictures may not count in it.
+            elif _measure(recording) > lost[1] - max(0.5, 3 / (info["fps"] or 25)):
+                lost = None
+        return found, lost
 
     with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
-        read = list(pool.map(measure, recordings))
+        read = list(pool.map(measure, recordings, infos))
     measured = [found for found, _ in read]
     for number, ((samples, _, _), lost) in enumerate(read, 1):
         if not samples:
