@@ -49,6 +49,9 @@ def _table(text):
         rows = [(number, row) for number, row in rows if any(row)]
         # Two cells are a card. More of them mean that the mark also stands inside the words.
         score = [sum(len(row) == 2 for _, row in rows), sum(len(row) > 2 for _, row in rows)]
+        # In a tie, prefer the delimiter that recognized the quoted fields.
+        if any(score):
+            score.append(-sum(cell.count('"') for _, row in rows for cell in row))
         if not best or score > best[0]:
             best = [score, rows]
     if not best or unclosed and not any(best[0]):

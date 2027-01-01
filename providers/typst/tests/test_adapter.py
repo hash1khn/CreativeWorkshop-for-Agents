@@ -587,6 +587,13 @@ class FlashCardTests(unittest.TestCase):
         reply = json.loads(done.stdout)
         return reply["error"]["message"] if "error" in reply else reply["result"]["outputs"]["document"]
 
+    def test_quoted_separators_without_a_heading(self):
+        import flash_cards
+        for mark, inside in ((",", ";"), (";", ","), (",", "\t"), ("\t", ";")):
+            text = f'happy{mark}"glad{inside} content"\nsad{mark}"blue{inside} unhappy"\n'
+            self.assertEqual(flash_cards._cards(text, "auto"),
+                             [("happy", f"glad{inside} content"), ("sad", f"blue{inside} unhappy")])
+
     def test_cards_fill_the_sheets(self):
         text = "question,answer\n" + "".join(f"Question {n},Answer {n}\n" for n in range(11))
         made = self.make(text)
