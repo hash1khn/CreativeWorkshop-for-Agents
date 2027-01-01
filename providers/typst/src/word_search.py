@@ -95,22 +95,25 @@ def _found(square, word, ways):
     return list(places.values())
 
 
-def _inside(word, longer, ways):
-    reads = [longer, longer[::-1]] if (0, -1) in ways else [longer]
+def _inside(word, longer, ways, longer_ways):
+    """Is the word sure to be found in the longer one, wherever that is hidden?"""
+    if set(ways) != set(longer_ways):       # one is read from the left and the other from the right
+        return False
+    reads = [longer, longer[::-1]] if {(0, 1), (0, -1)} <= set(ways) else [longer]
     return any(read[n:n + len(word)] == word for read in reads for n in range(len(read) - len(word) + 1))
 
 
 def _hide(words, size, ways, chance):
-    """A square with every word in it once, or nothing when this try does not work out."""
+    """A square with every word in it once, or nothing when this try does not work out. `ways` has those of each word."""
     square = [[None] * size for _ in range(size)]
     longest_first = sorted(words, key=lambda word: (-len(word), word))
     # SUN is already hidden in SUNFLOWER. A second one would leave two right answers.
-    held = {word for n, word in enumerate(longest_first) if any(_inside(word, longer, ways) for longer in longest_first[:n])}
+    held = {word for n, word in enumerate(longest_first) if any(_inside(word, longer, ways[word], ways[longer]) for longer in longest_first[:n])}
     for word in longest_first:
         if word in held:
             continue
         best = None
-        for way in ways:
+        for way in ways[word]:
             for row in range(size):
                 for column in range(size):
                     last = row + way[0] * (len(word) - 1), column + way[1] * (len(word) - 1)
@@ -127,7 +130,7 @@ def _hide(words, size, ways, chance):
             return None
         for (row, column), letter in zip(_cells(*best[1:], len(word)), word):
             square[row][column] = letter
-    before = {word: _found(square, word, ways) for word in words}
+    before = {word: _found(square, word, ways[word]) for word in words}
     if any(len(places) != 1 for word, places in before.items() if word not in held):
         return None
     # The empty places take letters of the words themselves, so any alphabet works and none of them stands out.
@@ -141,7 +144,7 @@ def _hide(words, size, ways, chance):
     for r, c in sorted(empty):
         square[r][c] = any_letter()
     for _ in range(60):
-        extra = [cells for word in words for cells in _found(square, word, ways) if empty.intersection(cells)]
+        extra = [cells for word in words for cells in _found(square, word, ways[word]) if empty.intersection(cells)]
         if not extra:
             return square, before
         for cells in extra:                 # a word came about by chance: change one of its letters
@@ -150,7 +153,9 @@ def _hide(words, size, ways, chance):
     return None
 
 
-def _made(name, words, size, ways, chance):
+def _made(name, words, size, ways, chance, leftward=()):
+    """A square and the places of its words. Those in `leftward` are read from right to left."""
+    ways = {word: [(row, -column) for row, column in ways] if word in leftward else ways for word in words}
     longest, letters = max(map(len, words)), sum(map(len, words))
     if size and size < longest:
         raise ValueError(f"{name!r} has a word of {longest} letters, which does not fit a size of {size}")
@@ -184,13 +189,10 @@ def write(text, s, out_dir, undated, language):
         return put(x, y, f"box(width: {space:.3f}mm, height: {tall:.3f}mm, align(center + horizon, narrowed({space:.3f}mm, {points:.2f}pt, {_quoted(weight)}, {said})))")
 
     def drawn(square, x, y, side, shown=()):
-        """The square, for a script that is read from right to left as in a mirror."""
-        count = len(square)
-        step, mirrored = side / count, bool(language("".join(map("".join, square))))
+        step = side / len(square)
 
         def middle(cell):
-            column = count - 1 - cell[1] if mirrored else cell[1]
-            return x + (column + 0.5) * step, y + (cell[0] + 0.5) * step
+            return x + (cell[1] + 0.5) * step, y + (cell[0] + 0.5) * step
 
         for cells in shown:
             (x1, y1), (x2, y2) = middle(cells[0]), middle(cells[-1])
@@ -207,7 +209,8 @@ def write(text, s, out_dir, undated, language):
     made = []
     for number, (name, words) in enumerate(puzzles):
         chance = random.Random(zlib.crc32("\n".join([name, *map("".join, words)]).encode()) * 10_000 + int(s.get("arrangement", 1)))
-        square, places = _made(name, list(words), size, ways, chance)
+        leftward = {letters for letters, word in words.items() if language(word)}
+        square, places = _made(name, list(words), size, ways, chance, leftward)
         made.append((name, square, places))
         if number:
             parts.append("#pagebreak()")

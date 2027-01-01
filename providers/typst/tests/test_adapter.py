@@ -695,6 +695,41 @@ class WordSearchTests(unittest.TestCase):
                 self.assertGreater(across, 0)
         self.assertIn('text(lang: "ur", "ٹوپی")', written[0])
 
+    def test_each_word_of_a_mixed_puzzle_runs_its_own_way(self):
+        import adapter
+        import word_search as w
+        made, hide = [], w._made
+
+        def keep(*args):
+            made.append(hide(*args))
+            return made[-1]
+
+        right = {(0, 1), (1, 0), (1, 1), (-1, 1)}
+        allowed = {"easy": {(0, 1), (1, 0)}, "medium": right, "hard": set(self.AROUND)}
+        for level, ways in allowed.items():
+            used = {True: set(), False: set()}
+            for arrangement in range(1, 25):
+                with mock.patch.object(w, "_made", keep), mock.patch.object(w.typst, "compile", lambda path: b"%PDF"):
+                    w.write("cat\nقط\nbook\nكتاب\nשלום", {"level": level, "arrangement": arrangement}, self.tmp, "", adapter._language)
+                square, places = made[-1]
+                for word, leftward in (("CAT", False), ("BOOK", False), ("قط", True), ("كتاب", True), ("שלום", True)):
+                    own = {(row, -column) for row, column in ways} if leftward else ways
+                    found = [(way, cells) for way, cells in self.solve(square, word) if way in own]
+                    self.assertEqual([cells for _, cells in found], places[tuple(word)], (level, arrangement, word))
+                    self.assertEqual(len(found), 1)
+                    used[leftward].add(found[0][0])
+            self.assertEqual(used, {True: {(row, -column) for row, column in ways}, False: ways})
+
+    def test_a_number_inside_a_word_that_runs_the_other_way(self):
+        import random
+        import word_search as w
+        longer, number = tuple("كتاب123"), tuple("123")
+        for level in w.WAYS:
+            for seed in range(12):
+                square, places = w._made("Mixed", [longer, number], 0, w.WAYS[level], random.Random(seed), {longer})
+                self.assertEqual(len(places[number]), 1)
+                self.assertEqual(len([way for way, _ in self.solve(square, number) if way in w.WAYS[level]]), 1)
+
     def test_what_cannot_be_made_is_explained(self):
         self.assertIn("no words", self.make("\n# Only a title\n"))
         self.assertIn("fewer than two letters", self.make("a\n"))

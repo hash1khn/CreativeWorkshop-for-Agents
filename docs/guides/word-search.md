@@ -36,7 +36,8 @@ Good to know:
 - Spaces, hyphens and apostrophes are left out of the square, and small letters
   become capitals. For Turkish, write the capitals yourself, because i and ı
   have different ones.
-- Words in Arabic, Urdu, Persian or Hebrew run from right to left. The letters
-  come from the fonts on your computer.
+- Words in Arabic, Urdu, Persian or Hebrew run from right to left, also in a
+  puzzle that has English words too. The letters come from the fonts on your
+  computer.
 - The other letters are chosen by chance. Read through a puzzle before you print
   it for children.
